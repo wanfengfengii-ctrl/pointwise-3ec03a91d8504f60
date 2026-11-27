@@ -12,6 +12,7 @@ class SourceRecord:
     kind: str
     action: str
     target: str | None
+    target_report: str | None = None
 
 
 def collect_sources(timeline: list[TimelineEntry]):
@@ -22,10 +23,19 @@ def collect_sources(timeline: list[TimelineEntry]):
         if identity in seen:
             raise Problem(503, 'cut_inconsistent')
         if entry.kind == 'withdraw':
-            target = seen.get(('desk', entry.target))
-            if (entry.source != 'desk' or target is None or target.kind != 'adjust'
-                    or target.fixture != entry.fixture):
+            if entry.source != 'desk':
                 raise Problem(503, 'cut_inconsistent')
+            if entry.target_report is not None:
+                # A continuation withdrawal names a still-effective action of the source round,
+                # which is not part of this round's own timeline.
+                if not entry.target_report.strip():
+                    raise Problem(503, 'cut_inconsistent')
+            else:
+                target = seen.get(('desk', entry.target))
+                if (target is None or target.kind != 'adjust'
+                        or target.fixture != entry.fixture or target.source != 'desk'
+                        or target.target_report is not None):
+                    raise Problem(503, 'cut_inconsistent')
         elif entry.kind == 'adjust':
             if entry.source not in ('desk', 'local') or entry.target is not None:
                 raise Problem(503, 'cut_inconsistent')
@@ -36,5 +46,13 @@ def collect_sources(timeline: list[TimelineEntry]):
             raise Problem(503, 'cut_inconsistent')
         seen[identity] = entry
         sources.append(SourceRecord(entry.seq, entry.fixture, entry.source, entry.kind,
-                                    entry.action, entry.target))
+                                    entry.action, entry.target, entry.target_report))
     return sources
+
+
+def source_fact(record):
+    fact = {'seq': record.seq, 'fixture': record.fixture, 'source': record.source,
+            'kind': record.kind, 'action': record.action, 'target': record.target}
+    if record.target_report is not None:
+        fact['target_report'] = record.target_report
+    return fact

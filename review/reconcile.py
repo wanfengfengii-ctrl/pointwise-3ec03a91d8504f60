@@ -1,7 +1,5 @@
-from dataclasses import asdict
-
-from review.manifest import collect_sources
-from review.timeline import build_timeline
+from review.manifest import collect_sources, source_fact
+from review.timeline import build_timeline, entry_fact
 from service_support import Problem
 
 
@@ -20,6 +18,6 @@ def reconcile_cut(session, edition, bindings, cutoff, cut):
             raise Problem(503, 'cut_inconsistent')
     return {
         'session': session, 'edition': edition, 'cutoff': cutoff,
-        'timeline': [asdict(entry) for entry in timeline],
-        'sources': [asdict(source) for source in collect_sources(timeline)],
+        'timeline': [entry_fact(entry) for entry in timeline],
+        'sources': [source_fact(source) for source in collect_sources(timeline)],
     }

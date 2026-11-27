@@ -23,6 +23,59 @@ def running(server):
             worker.join()
 
 
+def continuation(console, lamp):
+    """Seal an ordinary round, reopen from a chosen point, and withdraw same-named actions apart."""
+    request_json(console, '/fixture', body={'fixture': 'F1', 'label': '前区灯'})
+    request_json(console, '/draft', body={'scene': 'opening', 'levels': {'F1': 80}})
+    edition = request_json(console, '/proof', body={'scene': 'opening'})['edition']
+    request_json(console, '/open', body={'session': 'source', 'edition': edition})
+    ref = {'session': 'source', 'fixture': 'F1'}
+    request_json(console, '/adjust', body={**ref, 'action': 'A', 'delta': 30})
+    request_json(lamp, '/local', body={**ref, 'action': 'L', 'delta': 10})
+    request_json(console, '/adjust', body={**ref, 'action': 'C', 'delta': -10})
+    request_json(console, '/withdraw', body={**ref, 'action': 'W', 'target': 'A'})
+    sealed = request_json(console, '/close', body={'session': 'source'})
+    source_report = sealed['report']
+
+    opened = request_json(console, '/open-from-report', body={
+        'session': 'next', 'report': source_report, 'seq': 4,
+    })
+    levels = [opened['initial'][0]['level']]
+    adjusted = request_json(console, '/adjust', body={
+        'session': 'next', 'fixture': 'F1', 'action': 'A', 'delta': 5,
+    })
+    levels.append(adjusted['level'])
+    inherited = request_json(console, '/withdraw', body={
+        'session': 'next', 'fixture': 'F1', 'action': 'drop-inherited',
+        'target': 'A', 'target_report': source_report,
+    })
+    levels.append(inherited['level'])
+    own = request_json(console, '/withdraw', body={
+        'session': 'next', 'fixture': 'F1', 'action': 'drop-own', 'target': 'A',
+    })
+    levels.append(own['level'])
+    if levels != [90, 95, 85, 80]:
+        raise RuntimeError(f'unexpected continuation levels: {levels}')
+    original = request_json(console, '/receipt', query={'session': 'source', 'action': 'A'})
+    if original['seq'] != 2 or original['level'] != 100:
+        raise RuntimeError(f'the source first receipt changed: {original}')
+    closed = request_json(console, '/close', body={'session': 'next'})
+    report = request_json(console, '/report', query={'report': closed['report']})
+    timeline = [(row['seq'], row['action'], row['level'], row.get('target_report'))
+                for row in report['timeline']]
+    if timeline != [(1, 'F1', 90, None), (2, 'A', 95, None),
+                    (3, 'drop-inherited', 85, source_report),
+                    (4, 'drop-own', 80, None)]:
+        raise RuntimeError(f'continuation report differs: {timeline}')
+    return {
+        'source_report': request_json(console, '/report', query={'report': source_report}),
+        'opened': opened,
+        'levels': levels,
+        'source_first_A': original,
+        'report': report,
+    }
+
+
 def run(console, lamp, incident):
     request_json(console, '/fixture', body={'fixture': 'F1', 'label': '前区灯'})
     for initial in (80, 30):
@@ -63,7 +116,9 @@ def run(console, lamp, incident):
             or identities != [('initial', 'F1'), ('desk', 'A'), ('local', 'L'),
                               ('desk', 'C'), ('desk', 'W')]):
         raise RuntimeError('handoff report differs from the actual rehearsal')
-    print(json.dumps(report, ensure_ascii=False, indent=2))
+    continued = continuation(console, lamp)
+    print(json.dumps({'rehearsal': report, 'continuation': continued},
+                     ensure_ascii=False, indent=2))
     return 0
 
 

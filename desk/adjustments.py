@@ -5,7 +5,7 @@ from rehearsal.sessions import read_session
 from service_support import Problem, database, integer_field, text_field
 
 
-def submit_desk_request(path, lamp, body, kind, parameter):
+def submit_desk_request(path, lamp, body, kind, parameter, target_report=None):
     session = text_field(body, 'session')
     action = text_field(body, 'action')
     fixture = text_field(body, 'fixture')
@@ -18,7 +18,7 @@ def submit_desk_request(path, lamp, body, kind, parameter):
                 raise Problem(409, 'session_not_open')
             if not has_binding(db, session, fixture):
                 raise Problem(404, 'unknown_binding')
-        request = bind_request(db, session, action, fixture, kind, parameter)
+        request = bind_request(db, session, action, fixture, kind, parameter, target_report)
     return deliver_request(path, lamp, request)
 
 

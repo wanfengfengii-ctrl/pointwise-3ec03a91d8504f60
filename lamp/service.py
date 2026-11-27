@@ -1,16 +1,17 @@
-from dataclasses import asdict
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 from lamp.commands import (
     execute_desk_command,
+    inherit_opening,
     initialize_execution_store,
     initialize_session,
     read_execution_receipt,
+    read_opening,
     read_sealed_cut,
     seal_session,
 )
-from lamp.emissions import read_current
+from lamp.emissions import emission_fact, read_current
 from lamp.local import submit_local_adjustment
 from service_support import JsonHandler, Problem, database, level_map, request_json, text_field
 
@@ -33,7 +34,7 @@ class LampHandler(JsonHandler):
                 found = read_current(db, session, fixture)
             if found is None:
                 raise Problem(404, 'unknown_binding')
-            return asdict(found)
+            return emission_fact(found)
         if route == '/first':
             session = text_field(query, 'session')
             source = text_field(query, 'source')
@@ -62,6 +63,16 @@ class LampHandler(JsonHandler):
         if route == '/initialize':
             return initialize_session(path, text_field(body, 'session'),
                                       text_field(body, 'edition'), level_map(body))
+        if route == '/open':
+            return read_opening(path, text_field(body, 'session'), text_field(body, 'report'))
+        if route == '/inherit':
+            source_seq = body.get('source_seq')
+            cutoff = body.get('cutoff')
+            fixtures = body.get('fixtures')
+            if any(type(value) is not int for value in (source_seq, cutoff, fixtures)):
+                raise Problem(400, 'invalid_inherit')
+            return inherit_opening(path, text_field(body, 'session'), text_field(body, 'report'),
+                                   text_field(body, 'source'), source_seq, cutoff, fixtures)
         if route == '/seal':
             return seal_session(path, text_field(body, 'session'))
         raise Problem(404, 'unknown_route')
@@ -85,6 +96,15 @@ class LampClient:
     def initialize_session(self, session, edition, levels):
         return request_json(self.base, '/initialize', body={
             'session': session, 'edition': edition, 'levels': levels,
+        })
+
+    def inspect_opening(self, session, report):
+        return request_json(self.base, '/open', body={'session': session, 'report': report})
+
+    def inherit_session(self, session, report, source, chosen_seq, cutoff, fixtures):
+        return request_json(self.base, '/inherit', body={
+            'session': session, 'report': report, 'source': source,
+            'source_seq': chosen_seq, 'cutoff': cutoff, 'fixtures': fixtures,
         })
 
     def submit_command(self, command):

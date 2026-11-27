@@ -11,6 +11,7 @@ class Emission:
     action: str
     level: int
     target: str | None
+    target_report: str | None = None
 
 
 def ensure_emission_schema(db):
@@ -23,12 +24,33 @@ def ensure_emission_schema(db):
         action TEXT NOT NULL,
         level INTEGER NOT NULL CHECK (level BETWEEN 0 AND 100),
         target TEXT,
+        target_report TEXT,
         PRIMARY KEY (session, seq),
         UNIQUE (session, source, action),
         FOREIGN KEY (session, fixture) REFERENCES lamp_bindings(session, fixture)
     )''')
+    columns = {row['name'] for row in db.execute('PRAGMA table_info(emissions)')}
+    if 'target_report' not in columns:
+        db.execute('ALTER TABLE emissions ADD COLUMN target_report TEXT')
     db.execute('''CREATE INDEX IF NOT EXISTS emissions_by_fixture
                   ON emissions (session, fixture, seq DESC)''')
+
+
+def emission_fact(emission):
+    """The public shape of an emission, omitting the continuation-only field when absent."""
+    fact = {
+        'session': emission.session,
+        'fixture': emission.fixture,
+        'seq': emission.seq,
+        'source': emission.source,
+        'kind': emission.kind,
+        'action': emission.action,
+        'level': emission.level,
+        'target': emission.target,
+    }
+    if emission.target_report is not None:
+        fact['target_report'] = emission.target_report
+    return fact
 
 
 def last_sequence(db, session):
@@ -36,11 +58,14 @@ def last_sequence(db, session):
                       (session,)).fetchone()[0]
 
 
-def append_emission(db, session, fixture, source, kind, action, level, *, target=None):
-    seq = last_sequence(db, session) + 1
-    db.execute('INSERT INTO emissions VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-               (session, fixture, seq, source, kind, action, level, target))
-    return Emission(session, fixture, seq, source, kind, action, level, target)
+def append_emission(db, session, fixture, source, kind, action, level, *,
+                    target=None, target_report=None, ordinal=None):
+    seq = last_sequence(db, session) + 1 if ordinal is None else ordinal
+    db.execute('''INSERT INTO emissions
+                  (session, fixture, seq, source, kind, action, level, target, target_report)
+                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)''',
+               (session, fixture, seq, source, kind, action, level, target, target_report))
+    return Emission(session, fixture, seq, source, kind, action, level, target, target_report)
 
 
 def read_initial_emissions(db, session):

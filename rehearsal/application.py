@@ -10,7 +10,7 @@ from desk.withdrawals import submit_withdrawal
 from lamp.service import LampClient, make_lamp_server
 from rehearsal.bindings import ensure_binding_schema
 from rehearsal.closing import close_session
-from rehearsal.opening import open_session
+from rehearsal.opening import open_from_report, open_session
 from rehearsal.sessions import ensure_session_schema
 from review.archive import ensure_archive_schema, read_report
 from scene.drafts import ensure_draft_schema, read_draft, save_draft
@@ -75,6 +75,8 @@ class ConsoleHandler(JsonHandler):
         lamp = self.server.lamp
         if route == '/open':
             return open_session(path, lamp, text_field(body, 'session'), text_field(body, 'edition'))
+        if route == '/open-from-report':
+            return open_from_report(path, lamp, body)
         if route == '/adjust':
             return submit_adjustment(path, lamp, body)
         if route == '/withdraw':

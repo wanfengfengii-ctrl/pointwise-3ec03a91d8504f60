@@ -31,3 +31,9 @@ def has_binding(db, session, fixture):
     row = db.execute('SELECT 1 FROM session_bindings WHERE session = ? AND fixture = ?',
                      (session, fixture)).fetchone()
     return row is not None
+
+
+def bind_continuation_fixtures(db, session, levels):
+    """Record the source levels at the selected cut for a continuation round."""
+    db.executemany('INSERT INTO session_bindings VALUES (?, ?, ?)',
+                   ((session, fixture, initial) for fixture, initial in sorted(levels.items())))

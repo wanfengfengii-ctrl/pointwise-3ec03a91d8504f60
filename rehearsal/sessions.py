@@ -10,11 +10,24 @@ class Session:
     state: str
 
 
+@dataclass(frozen=True)
+class SessionOrigin:
+    report: str
+    seq: int
+    source_session: str
+
+
 def ensure_session_schema(db):
     db.execute('''CREATE TABLE IF NOT EXISTS sessions (
         session TEXT PRIMARY KEY,
         edition TEXT NOT NULL,
         state TEXT NOT NULL CHECK (state IN ('opening', 'open', 'closing', 'closed'))
+    )''')
+    db.execute('''CREATE TABLE IF NOT EXISTS session_origins (
+        session TEXT PRIMARY KEY REFERENCES sessions(session),
+        report TEXT NOT NULL,
+        seq INTEGER NOT NULL CHECK (seq > 0),
+        source_session TEXT NOT NULL
     )''')
 
 
@@ -31,6 +44,29 @@ def reserve_session(db, session, edition):
             raise Problem(409, 'session_edition_conflict')
         return found, False
     db.execute("INSERT INTO sessions VALUES (?, ?, 'opening')", (session, edition))
+    return Session(session, edition, 'opening'), True
+
+
+def read_origin(db, session):
+    row = db.execute('''SELECT report, seq, source_session FROM session_origins
+                        WHERE session = ?''', (session,)).fetchone()
+    return SessionOrigin(**row) if row is not None else None
+
+
+def reserve_continuation(db, session, edition, report, seq, source_session):
+    found = read_session(db, session)
+    existing = read_origin(db, session)
+    if found is not None:
+        if (found.edition != edition or existing is None
+                or (existing.report, existing.seq, existing.source_session)
+                != (report, seq, source_session)):
+            raise Problem(409, 'session_edition_conflict')
+        return found, False
+    if existing is not None:
+        raise Problem(409, 'session_edition_conflict')
+    db.execute("INSERT INTO sessions VALUES (?, ?, 'opening')", (session, edition))
+    db.execute('INSERT INTO session_origins VALUES (?, ?, ?, ?)',
+               (session, report, seq, source_session))
     return Session(session, edition, 'opening'), True
 
 

@@ -10,6 +10,8 @@ def make_lamp_command(request):
     }
     field = 'delta' if request.kind == 'adjust' else 'target'
     command[field] = request.parameter
+    if request.target_report is not None:
+        command['target_report'] = request.target_report
     return command
 
 
